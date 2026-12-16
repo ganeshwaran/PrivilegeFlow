@@ -1,0 +1,6 @@
+{
+  "name": "Conversational Access Privilege Orchestrator",
+  "description": "Conversational interface powered by policy RAG and MCP orchestration to configure, verify, and reconcile granular access privileges with audit trails.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
