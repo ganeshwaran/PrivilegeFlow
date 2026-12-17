@@ -1,11 +1,62 @@
-export type AccessActionType = 'GRANT' | 'REVOKE' | 'ELEVATE' | 'BREAK_GLASS' | 'MODIFY';
+export type AccessActionType = 'GRANT' | 'REVOKE' | 'ELEVATE' | 'BREAK_GLASS' | 'MODIFY' | 'PEP_ENFORCE';
 
 export type ComplianceTag = 'SOX-404' | 'SOC2-Type2' | 'GDPR-Art32' | 'HIPAA' | 'ISO-27001' | 'PCI-DSS';
 
 export type ServiceName = 'Workday' | 'Okta' | 'Snowflake' | 'AWS IAM' | 'GitHub Enterprise' | 'Salesforce';
 
+export interface TenantConfig {
+  id: string;
+  name: string;
+  slug: string;
+  industry: string;
+  tier: 'Enterprise' | 'Regulated Enterprise' | 'Scale';
+  primaryDomain: string;
+  createdAt: string;
+  adminActor: {
+    name: string;
+    email: string;
+    role: string;
+    avatar: string;
+  };
+  complianceFrameworks: ComplianceTag[];
+  pdpConfig: {
+    engineMode: 'RAG_HYBRID_ABAC' | 'STRICT_RBAC_ABAC';
+    defaultEffect: 'DENY' | 'ALLOW_WITH_MASKING';
+    polpThreshold: number;
+  };
+  pipConfig: {
+    endpointPath: string;
+    cacheTtlSeconds: number;
+    attributesSynced: string[];
+  };
+  pepConfig: {
+    endpointPath: string;
+    apiKey: string;
+    enforcementMode: 'ENFORCE' | 'PERMISSIVE_AUDIT';
+    rateLimitRpm: number;
+  };
+  promptPresets: {
+    title: string;
+    prompt: string;
+    tag: string;
+  }[];
+}
+
+export interface TenantSummary extends TenantConfig {
+  stats: {
+    userCount: number;
+    policyCount: number;
+    activePolicyCount: number;
+    vectorChunkCount: number;
+    auditLogCount: number;
+    driftCount: number;
+    pepEvaluationsCount: number;
+  };
+}
+
 export interface UserIdentity {
   id: string;
+  tenantId?: string;
   name: string;
   email: string;
   department: 'Finance' | 'Engineering' | 'Human Resources' | 'IT & Security' | 'Customer Support' | 'Legal' | 'Sales';
@@ -25,7 +76,7 @@ export interface Entitlement {
   resourceName: string;
   permissionType: 'Read' | 'Write' | 'Admin' | 'BreakGlass' | 'Execute' | 'Masked_Read';
   privilegeName: string;
-  scope: string; // e.g. "Org-wide", "Finance-only", "Masked-PII", "Read-Only Summary"
+  scope: string;
   isSensitive: boolean;
   complianceTags: ComplianceTag[];
   grantedAt?: string;
@@ -43,12 +94,13 @@ export interface AccessPolicyRule {
   requiresMFA: boolean;
   requiresJustification: boolean;
   requiresTwoPersonApproval: boolean;
-  sodConflictRoles?: string[]; // Segregation of Duties conflicts
+  sodConflictRoles?: string[];
 }
 
 export interface AccessPolicy {
   id: string;
-  code: string; // e.g., "POL-FIN-402"
+  tenantId?: string;
+  code: string;
   title: string;
   category: 'Financial Governance' | 'Infrastructure & Cloud' | 'HR & Compensation' | 'Customer PII' | 'Emergency Access';
   version: string;
@@ -59,6 +111,7 @@ export interface AccessPolicy {
   fullText: string;
   tags: ComplianceTag[];
   lastUpdated: string;
+  createdBy?: string;
 }
 
 export interface PolicyCitationMatch {
@@ -92,8 +145,8 @@ export interface PrivilegeDiffItem {
 
 export interface RecommendationRiskAssessment {
   overallRisk: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-  riskScore: number; // 0 to 100
-  leastPrivilegeAdherence: number; // percentage (e.g. 98%)
+  riskScore: number;
+  leastPrivilegeAdherence: number;
   reasons: string[];
   sodConflicts: SodConflict[];
   recommendedSafeguards: string[];
@@ -101,14 +154,15 @@ export interface RecommendationRiskAssessment {
 
 export interface PrivilegeRecommendation {
   id: string;
+  tenantId?: string;
   actionType: AccessActionType;
-  actor: string; // e.g. "Sara Chen (IT Admin)"
+  actor: string;
   targetUser: UserIdentity;
   intentSummary: string;
   proposedChanges: PrivilegeDiffItem[];
   policyCitations: PolicyCitationMatch[];
   riskAssessment: RecommendationRiskAssessment;
-  defaultDurationHours: number | null; // null = permanent if allowed
+  defaultDurationHours: number | null;
   requiresJustification: boolean;
   suggestedJustification: string;
   readyForExecution: boolean;
@@ -116,6 +170,7 @@ export interface PrivilegeRecommendation {
 
 export interface AuditLogEntry {
   id: string;
+  tenantId?: string;
   timestamp: string;
   actor: string;
   targetUserId: string;
@@ -127,12 +182,14 @@ export interface AuditLogEntry {
   entitlementsDiff: PrivilegeDiffItem[];
   policyReferences: string[];
   justification: string;
-  status: 'EXECUTED' | 'REVERTED' | 'FAILED' | 'RECONCILED';
+  status: 'EXECUTED' | 'REVERTED' | 'FAILED' | 'RECONCILED' | 'PERMIT' | 'DENY';
   integrityHash: string;
+  previousHash?: string;
 }
 
 export interface ReconciliationItem {
   id: string;
+  tenantId?: string;
   service: ServiceName;
   resource: string;
   userId: string;
@@ -156,10 +213,12 @@ export interface McpExecutionStep {
   outputSummary?: string;
   durationMs?: number;
   timestamp: string;
+  tenantId?: string;
 }
 
 export interface ChatMessage {
   id: string;
+  tenantId?: string;
   sender: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: string;
@@ -167,4 +226,63 @@ export interface ChatMessage {
   recommendation?: PrivilegeRecommendation;
   isExecuting?: boolean;
   executedAuditId?: string;
+}
+
+export interface PepEvaluationRequest {
+  subject: {
+    idOrEmail: string;
+    department?: string;
+    role?: string;
+    mfaVerified?: boolean;
+  };
+  action: 'READ' | 'WRITE' | 'ADMIN' | 'EXECUTE' | 'EXPORT' | 'BREAK_GLASS';
+  resource: string;
+  service?: ServiceName;
+  applicationName?: string;
+  context?: {
+    ipAddress?: string;
+    environment?: 'production' | 'staging' | 'analytics';
+    justification?: string;
+    requestedDurationHours?: number;
+  };
+}
+
+export interface PepObligation {
+  type: 'COLUMN_MASKING' | 'REQUIRE_MFA' | 'TIME_BOUND_TTL' | 'DUAL_APPROVAL' | 'AUDIT_SIEM';
+  detail: string;
+}
+
+export interface PepEvaluationResponse {
+  decisionId: string;
+  tenantId: string;
+  tenantName: string;
+  decision: 'PERMIT' | 'DENY' | 'PERMIT_WITH_OBLIGATIONS';
+  enforcementMode: 'ENFORCE' | 'PERMISSIVE_AUDIT';
+  evaluatedAt: string;
+  latencyMs: number;
+  subject: {
+    resolved: boolean;
+    id?: string;
+    name?: string;
+    email?: string;
+    department?: string;
+    title?: string;
+    riskScore?: number;
+  };
+  requestedAction: string;
+  requestedResource: string;
+  matchedPolicies: {
+    policyId: string;
+    policyCode: string;
+    policyTitle: string;
+    enforcementLevel: string;
+    similarityScore: number;
+    ruleMatched?: string;
+  }[];
+  obligations: PepObligation[];
+  sodViolations: string[];
+  polpScore: number;
+  reason: string;
+  auditLogId: string;
+  integrityHash: string;
 }

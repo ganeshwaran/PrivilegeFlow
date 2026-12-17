@@ -45,7 +45,8 @@ const ACTION_COLORS: Record<string, string> = {
   'REVOKE': '#ef4444',      // Rose
   'BREAK_GLASS': '#f59e0b', // Amber
   'RECONCILED': '#6366f1',  // Indigo
-  'MODIFY': '#3b82f6'       // Blue
+  'MODIFY': '#3b82f6',      // Blue
+  'PEP_ENFORCE': '#0ea5e9'  // Sky
 };
 
 const COMPLIANCE_TAG_COLORS: Record<string, string> = {
@@ -96,7 +97,6 @@ export const AuditVisualizer: React.FC<AuditVisualizerProps> = ({
   const complianceCounts: Record<string, number> = {};
   auditLogs.forEach(l => {
     l.policyReferences.forEach(ref => {
-      // Extract or map to compliance tags
       if (ref.includes('FIN') || ref.includes('SOX')) {
         complianceCounts['SOX-404'] = (complianceCounts['SOX-404'] || 0) + 1;
       }
@@ -106,7 +106,10 @@ export const AuditVisualizer: React.FC<AuditVisualizerProps> = ({
       if (ref.includes('HR') || ref.includes('PII')) {
         complianceCounts['GDPR-Art32'] = (complianceCounts['GDPR-Art32'] || 0) + 1;
       }
-      if (ref.includes('DATA')) {
+      if (ref.includes('HIPAA') || ref.includes('CLIN')) {
+        complianceCounts['HIPAA'] = (complianceCounts['HIPAA'] || 0) + 1;
+      }
+      if (ref.includes('DATA') || ref.includes('VTX')) {
         complianceCounts['ISO-27001'] = (complianceCounts['ISO-27001'] || 0) + 1;
       }
     });
